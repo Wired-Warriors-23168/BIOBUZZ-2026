@@ -7,9 +7,9 @@ import com.qualcomm.robotcore.hardware.Servo;
 public class Ramp {
     private Servo rampLeft;
     private Servo rampRight;
-    double rampPosMin = 0;
-    double rampPosMax = 1;
+    double rampUpPos = 0;
     double rampDownPos = 0.28;
+    public double testPos = 0;
 
     public Ramp(HardwareMap hwMap) {
         rampLeft = hwMap.get(Servo.class, "leftRamp");
@@ -25,18 +25,37 @@ public class Ramp {
         rampLeft.setDirection(Servo.Direction.REVERSE);
 
         if (isRamen) {
-
+            rampUpPos = 0;
+            rampDownPos = 0.265;
         } else {
-
+            rampUpPos = 0;
+            rampDownPos = 0.265;
         }
     }
     public void setRampPosUp() {
-        rampRight.setPosition(0);
-        rampLeft.setPosition(0);
+        rampRight.setPosition(rampUpPos);
+        rampLeft.setPosition(rampUpPos);
     }
     public void setRampPosDown() {
         rampRight.setPosition(rampDownPos);
         rampLeft.setPosition(rampDownPos);
+    }
+
+    public void setRampZero() {
+        rampRight.setPosition(0);
+        rampLeft.setPosition(0);
+    }
+
+    public void upPos() {
+        testPos += 0.02;
+        rampRight.setPosition(testPos);
+        rampLeft.setPosition(testPos);
+    }
+    public void downPos() {
+        testPos -= 0.02;
+        rampRight.setPosition(testPos);
+        rampLeft.setPosition(testPos);
+
     }
     public double getRampPos() {
         return rampLeft.getPosition();

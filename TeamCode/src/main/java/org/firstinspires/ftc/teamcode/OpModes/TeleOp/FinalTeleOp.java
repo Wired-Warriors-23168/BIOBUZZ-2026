@@ -1,6 +1,11 @@
 package org.firstinspires.ftc.teamcode.OpModes.TeleOp;
 
+import com.pedropathing.algorithm.Foresight;
+import com.pedropathing.drivetrain.DrivePowers;
 import com.pedropathing.follower.Follower;
+import com.pedropathing.follower.ManualDrive;
+import com.pedropathing.revhub.drivetrains.Mecanum;
+import com.pedropathing.revhub.localizers.OTOSLocalizer;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.seattlesolvers.solverslib.gamepad.SlewRateLimiter;
@@ -14,14 +19,15 @@ import org.firstinspires.ftc.teamcode.Subsystems.Ramp;
 import org.firstinspires.ftc.teamcode.Subsystems.FlowerMechanism;
 import org.firstinspires.ftc.teamcode.Subsystems.Shooter;
 import org.firstinspires.ftc.teamcode.Subsystems.Vision;
+import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
 
 @TeleOp(name="FinalTeleOp", group="Linear OpMode")
 public class FinalTeleOp extends LinearOpMode {
 
     boolean isRamen = false;
-    SlewRateLimiter turnLimiter = new SlewRateLimiter(4.0);
-    SlewRateLimiter xLimiter = new SlewRateLimiter(4.0);
-    SlewRateLimiter yLimiter = new SlewRateLimiter(4.0);
+    SlewRateLimiter turnLimiter = new SlewRateLimiter(100.0);
+    SlewRateLimiter xLimiter = new SlewRateLimiter(100.0);
+    SlewRateLimiter yLimiter = new SlewRateLimiter(100.0);
 
 
     @Override
@@ -36,32 +42,64 @@ public class FinalTeleOp extends LinearOpMode {
         Vision vision = new Vision(hardwareMap);
         FlowerMechanism flower = new FlowerMechanism(hardwareMap, isRamen);
 
-//        Follower follower = Constants.create(hardwareMap);
-
+        Follower follower = new Follower(
+                new OTOSLocalizer(hardwareMap, Constants.localizerConfig),
+                new Mecanum(hardwareMap, Constants.drivetrainConfig),
+                new Foresight(Constants.foresightConfig)
+        );
         waitForStart();
 
         ramp.setRampPosUp();
 
+        boolean pedrodrive = false;
         while (opModeIsActive()) {
             vision.update();
             telemetry.addData("tx", vision.getTx());
             telemetry.addData("yaw", drive.getYaw());
             telemetry.addData("pipeline", vision.limelight.getStatus().getPipelineIndex());
+            telemetry.addData("distance limelight", vision.getDistanceMeters());
 
             double lefty = yLimiter.calculate(gamepad1.left_stick_y);
             double leftx = xLimiter.calculate(gamepad1.left_stick_x);
             double rightx = turnLimiter.calculate(gamepad1.right_stick_x);
-            drive.driveRobotCentric(
-                (lefty > 0) ? -lefty * lefty : lefty * lefty,
-                (leftx > 0) ? leftx * leftx : -leftx * leftx,
-                (rightx > 0) ? rightx * rightx : -rightx * rightx
-            );
+
+//            DrivePowers powers = ManualDrive.fieldCentric(
+//                lefty,
+//                leftx,
+//                rightx,
+//                follower.pose().heading()
+//            );
+
+//            if (pedrodrive) {
+//                follower.manual(powers);
+//                follower.update();
+//            } else {
+                drive.updateDrive(
+                        (lefty > 0) ? -lefty * lefty : lefty * lefty,
+                        (leftx > 0) ? leftx * leftx : -leftx * leftx,
+                        (rightx > 0) ? rightx * rightx : -rightx * rightx
+                );
+//            }
+//
+//            if (gamepad1.startWasPressed()) {
+//                pedrodrive = !pedrodrive;
+//                powers = ManualDrive.fieldCentric(0, 0, 0, follower.pose().heading());
+//                follower.manual(powers);
+//                follower.update();
+//
+//            }
+
             if (gamepad1.y) {
                 ramp.setRampPosUp();
             }
             if (gamepad1.a) {
                 ramp.setRampPosDown();
             }
+            if (gamepad1.b) {
+                ramp.setRampZero();
+            }
+
+            telemetry.addData("test ramp pos", ramp.testPos);
             if (gamepad2.dpad_down) {
                 flower.setFlowerPosUp();
             }
@@ -117,12 +155,10 @@ public class FinalTeleOp extends LinearOpMode {
 
 
             if (gamepad1.dpadUpWasPressed()) {
-                intake.updateFlywheelSpeedUp();
-                intake.on();
+                ramp.upPos();
             }
             if (gamepad1.dpadDownWasPressed()) {
-                intake.updateFlywheelSpeedDown();
-                intake.on();
+                ramp.downPos();
             }
 
             telemetry.addData("flywheel speed", flywheel.getFlywheelSpeed());

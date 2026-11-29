@@ -26,7 +26,7 @@ public class Intake {
         intake.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
 
         intake.setDirection(DcMotorEx.Direction.FORWARD);
-        intake.setVelocityPIDFCoefficients(100, 0, 0, 68);
+        intake.setVelocityPIDFCoefficients(100, 0, 0, 45);
     //    left.setDirection(CRServo.Direction.REVERSE);
     //    right.setDirection(CRServo.Direction.FORWARD);
     }
@@ -43,14 +43,10 @@ public class Intake {
 
         if (isRamen) {
             intake.setDirection(DcMotorEx.Direction.REVERSE);
-            intake.setVelocityPIDFCoefficients(100, 0, 0, 68);
-        //    left.setDirection(CRServo.Direction.REVERSE);
-        //    right.setDirection(CRServo.Direction.FORWARD);
+            intake.setVelocityPIDFCoefficients(100, 0, 0, 45);
         } else {
             intake.setDirection(DcMotorEx.Direction.REVERSE);
-            intake.setVelocityPIDFCoefficients(100, 0, 0, 68);
-        //    left.setDirection(CRServo.Direction.REVERSE);
-        //    right.setDirection(CRServo.Direction.FORWARD);
+            intake.setVelocityPIDFCoefficients(100, 0, 0, 45);
         }
     }
     

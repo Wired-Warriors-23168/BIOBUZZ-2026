@@ -18,7 +18,7 @@ public class Hood {
         hood = hwMap.get(Servo.class, "hood");
         if (isRamen) {
             hood.setDirection(Servo.Direction.FORWARD);
-            downPos = 0.02;
+            downPos = 0.22;
             pollenPos = downPos + 0.48;
             nectarPos = downPos + 0.08;
         } else {
@@ -33,6 +33,22 @@ public class Hood {
     }
     public void pollenPos() {
         hood.setPosition(pollenPos);
+    }
+
+    public void setZero() {
+        hood.setPosition(0);
+    }
+    public void setOne() {
+        hood.setPosition(1);
+    }
+    double testPos = 0.5;
+    public void testPosUp() {
+        testPos += 0.01;
+        hood.setPosition(testPos);
+    }
+    public void testPosDown() {
+        testPos -= 0.01;
+        hood.setPosition(testPos);
     }
     public double getHoodPos() {
         return hood.getPosition();
