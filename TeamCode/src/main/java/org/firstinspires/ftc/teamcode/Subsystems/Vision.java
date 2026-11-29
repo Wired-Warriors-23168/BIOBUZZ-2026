@@ -1,5 +1,8 @@
 package org.firstinspires.ftc.teamcode.Subsystems;
 
+import com.acmerobotics.dashboard.FtcDashboard;
+import com.acmerobotics.dashboard.config.ValueProvider;
+
 import com.qualcomm.hardware.limelightvision.LLResult;
 import com.qualcomm.hardware.limelightvision.LLResultTypes;
 import com.qualcomm.hardware.limelightvision.Limelight3A;
@@ -12,6 +15,8 @@ import org.firstinspires.ftc.robotcore.external.navigation.Position;
 import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
 
 import java.util.List;
+import java.util.function.Supplier;
+import java.util.function.Consumer;
 
 /**
  * BIOBUZZ hive aiming using any tag from the selected alliance (30..37 red,
@@ -70,13 +75,21 @@ public class Vision {
         }
     }
 
-    // These are EXACTLY the POI settings from your four .vpr exports.
+    // Array indices MUST match the constants above: 0=Blue Close,
+    // 1=Blue Far, 2=Red Close, 3=Red Far. Pipeline slots remain unchanged.
+    // Tuned software POI offsets, in meters.
     private static final Profile[] PROFILES = {
-            new Profile("Red Close", RED_CLOSE_SLOT, true, 0.0, -0.35, 0.10),
-            new Profile("Red Far", RED_FAR_SLOT, true, 0.0, +0.05, 0.10),
-            new Profile("Blue Close", BLUE_CLOSE_SLOT, false, 0.0, +0.35, 0.10),
-            new Profile("Blue Far", BLUE_FAR_SLOT, false, 0.0, +-0.05, 0.10)
+            new Profile("Blue Close", BLUE_CLOSE_SLOT, false, 0.20, +0.33, 0.10),
+            new Profile("Blue Far", BLUE_FAR_SLOT, false, 0.20, 0.0, 0.10),
+            new Profile("Red Close", RED_CLOSE_SLOT, true, 0.20, 0.33 , 0.10),
+            new Profile("Red Far", RED_FAR_SLOT, true, 0.20, 0.0, 0.10)
     };
+
+    // Adjustable live through FTC Dashboard (manual registration, no @Config).
+    // true = swap Close/Far on this cell; false = use original profile offsets.
+    // Defaults preserve the previous Vision.java behavior.
+    private static volatile boolean flipRed30 = true;
+    private static volatile boolean flipBlue42 = true;
 
     private int selectedProfile = RED_CLOSE;
     private int targetTagId = -1; // Optional exact tag filter; -1 = any matching tag
@@ -93,12 +106,46 @@ public class Vision {
     private double threeDDistanceMeters = Double.NaN;
     private double tagCenterDistanceMeters = Double.NaN;
     private double poseConsistencyErrorMeters = Double.NaN;
+    private double activeRightOffsetMeters = Double.NaN;
 
     public Vision(HardwareMap hwMap) {
         limelight = hwMap.get(Limelight3A.class, "limelight");
         limelight.pipelineSwitch(PROFILES[selectedProfile].slot);
         limelight.start();
+        registerCornerControls();
     }
+
+    private static <T> void addSetting(
+            FtcDashboard dashboard,
+            String name,
+            Supplier<T> getter,
+            Consumer<T> setter) {
+        dashboard.addConfigVariable(
+                "HIVE_CORNER_MAPPING",
+                name,
+                new ValueProvider<T>() {
+                    @Override
+                    public T get() {
+                        return getter.get();
+                    }
+
+                    @Override
+                    public void set(T value) {
+                        if (value != null) setter.accept(value);
+                    }
+                });
+    }
+
+    private static void registerCornerControls() {
+        FtcDashboard dashboard = FtcDashboard.getInstance();
+        addSetting(dashboard, "FlipRed30",
+                () -> flipRed30, v -> flipRed30 = v);
+        addSetting(dashboard, "FlipBlue42",
+                () -> flipBlue42, v -> flipBlue42 = v);
+    }
+
+    public boolean isFlipRed30() { return flipRed30; }
+    public boolean isFlipBlue42() { return flipBlue42; }
 
     public void selectProfile(int profile) {
         if (profile < 0 || profile >= PROFILES.length) return;
@@ -137,6 +184,8 @@ public class Vision {
     public double getPoi3DDistanceMeters() { return threeDDistanceMeters; }
     public double getTagCenterDistanceMeters() { return tagCenterDistanceMeters; }
     public double getPoseConsistencyErrorMeters() { return poseConsistencyErrorMeters; }
+    /** Applied POI right offset for the selected cell, relative to the anchor tag. */
+    public double getActiveRightOffsetMeters() { return activeRightOffsetMeters; }
     public boolean hasTarget() { return usedTagCount > 0; }
 
     public void aimClose() { selectProfile(RED_CLOSE); }
@@ -155,6 +204,7 @@ public class Vision {
         threeDDistanceMeters = Double.NaN;
         tagCenterDistanceMeters = Double.NaN;
         poseConsistencyErrorMeters = Double.NaN;
+        activeRightOffsetMeters = Double.NaN;
     }
 
     private static int clusterBase(int id) {
@@ -166,15 +216,36 @@ public class Vision {
         return red ? id >= 30 && id <= 37 : id >= 38 && id <= 45;
     }
 
+    // The corner is selected once per CELL, independent of which tag is seen.
+    // The two Dashboard switches allow either opposite-face mapping to be
+    // reversed independently. Neither changes the tag spacing / rotation math.
+    private static double rightOffsetForCluster(Profile profile, int base) {
+        if (base == 30 && flipRed30) {
+            if (profile == PROFILES[RED_CLOSE]) return PROFILES[RED_FAR].right;
+            if (profile == PROFILES[RED_FAR]) return PROFILES[RED_CLOSE].right;
+        }
+
+        if (base == 42 && flipBlue42) {
+            if (profile == PROFILES[BLUE_CLOSE]) return PROFILES[BLUE_FAR].right;
+            if (profile == PROFILES[BLUE_FAR]) return PROFILES[BLUE_CLOSE].right;
+        }
+
+        return profile.right;
+    }
+
     /** Tag-local 3D POI relative to the observed tag center, in meters.
      *  The anchor is the outermost tag used by the team's original pipelines:
      *  red 33/37 (index 3), blue 38/42 (index 0). */
     private static double[] poiInSeenTagSpace(Profile profile, int id) {
         int tagIndex = (id - 30) % 4;
         int anchorIndex = profile.red ? 3 : 0;
-        double right = profile.right + CENTER_X[anchorIndex] - CENTER_X[tagIndex];
-        // target-space +Y points down, while VPR Up is positive upwards.
-        return new double[] {right, -profile.up, profile.forward};
+        double calibratedRight = rightOffsetForCluster(profile, clusterBase(id));
+
+        double right = calibratedRight
+                + CENTER_X[anchorIndex]
+                - CENTER_X[tagIndex];
+
+        return new double[]{right, -profile.up, profile.forward};
     }
 
     private static double[] multiply(double[][] m, double[] v) {
@@ -385,6 +456,7 @@ public class Vision {
 
         detectedTagId = strongest.tagId;
         selectedClusterBase = winningBase;
+        activeRightOffsetMeters = rightOffsetForCluster(profile, winningBase);
         txDegrees = Math.toDegrees(Math.atan2(x, z)); // + = right
         threeDDistanceMeters = Math.sqrt(x*x + y*y + z*z);
         // Camera-centric X/Z distance, not necessarily field-horizontal

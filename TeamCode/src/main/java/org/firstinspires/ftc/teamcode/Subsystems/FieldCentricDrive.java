@@ -24,7 +24,7 @@ public class FieldCentricDrive {
     IMU imu;
     double kP = 0.04;
 
-    double maxwheelspeed = 2400;
+    double maxwheelspeed = 1600;
 
 
     public FieldCentricDrive(HardwareMap hwMap, boolean isRamen) {
@@ -61,7 +61,7 @@ public class FieldCentricDrive {
 
         imu = hwMap.get(IMU.class, "imu");
         RevHubOrientationOnRobot.LogoFacingDirection logoDirection =
-                RevHubOrientationOnRobot.LogoFacingDirection.RIGHT;
+                RevHubOrientationOnRobot.LogoFacingDirection.LEFT;
         RevHubOrientationOnRobot.UsbFacingDirection usbDirection =
                 RevHubOrientationOnRobot.UsbFacingDirection.UP;
 
@@ -101,7 +101,7 @@ public class FieldCentricDrive {
         imu.initialize(new IMU.Parameters(orientationOnRobot));
     }
 
-    public void updateDrive(double forward, double right, double rotate) {
+    public void driveFieldCentric(double forward, double right, double rotate) {
         double theta = Math.atan2(forward, right);
         double r = Math.hypot(right, forward);
 
@@ -122,17 +122,16 @@ public class FieldCentricDrive {
         double backLeftPower = forward - right + rotate;
 
         double maxPower = 1.0;
-        double maxVelocity = 1600;
 
         maxPower = Math.max(maxPower, Math.abs(frontLeftPower));
         maxPower = Math.max(maxPower, Math.abs(frontRightPower));
         maxPower = Math.max(maxPower, Math.abs(backRightPower));
         maxPower = Math.max(maxPower, Math.abs(backLeftPower));
 
-        frontLeftDrive.setVelocity(maxVelocity * (frontLeftPower / maxPower));
-        frontRightDrive.setVelocity(maxVelocity * (frontRightPower / maxPower));
-        backLeftDrive.setVelocity(maxVelocity * (backLeftPower / maxPower));
-        backRightDrive.setVelocity(maxVelocity * (backRightPower / maxPower));
+        frontLeftDrive.setVelocity(maxwheelspeed * (frontLeftPower / maxPower));
+        frontRightDrive.setVelocity(maxwheelspeed * (frontRightPower / maxPower));
+        backLeftDrive.setVelocity(maxwheelspeed * (backLeftPower / maxPower));
+        backRightDrive.setVelocity(maxwheelspeed * (backRightPower / maxPower));
     }
     public void autoAim(double error) {
         double rotatePower = kP * -error;

@@ -24,7 +24,7 @@ import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
 @TeleOp(name="FinalTeleOp", group="Linear OpMode")
 public class FinalTeleOp extends LinearOpMode {
 
-    boolean isRamen = false;
+    boolean isRamen = true;
     SlewRateLimiter turnLimiter = new SlewRateLimiter(100.0);
     SlewRateLimiter xLimiter = new SlewRateLimiter(100.0);
     SlewRateLimiter yLimiter = new SlewRateLimiter(100.0);
@@ -62,33 +62,11 @@ public class FinalTeleOp extends LinearOpMode {
             double lefty = yLimiter.calculate(gamepad1.left_stick_y);
             double leftx = xLimiter.calculate(gamepad1.left_stick_x);
             double rightx = turnLimiter.calculate(gamepad1.right_stick_x);
-
-//            DrivePowers powers = ManualDrive.fieldCentric(
-//                lefty,
-//                leftx,
-//                rightx,
-//                follower.pose().heading()
-//            );
-
-//            if (pedrodrive) {
-//                follower.manual(powers);
-//                follower.update();
-//            } else {
-                drive.updateDrive(
-                        (lefty > 0) ? -lefty * lefty : lefty * lefty,
-                        (leftx > 0) ? leftx * leftx : -leftx * leftx,
-                        (rightx > 0) ? rightx * rightx : -rightx * rightx
-                );
-//            }
-//
-//            if (gamepad1.startWasPressed()) {
-//                pedrodrive = !pedrodrive;
-//                powers = ManualDrive.fieldCentric(0, 0, 0, follower.pose().heading());
-//                follower.manual(powers);
-//                follower.update();
-//
-//            }
-
+            drive.driveFieldCentric(
+                (lefty > 0) ? -lefty * lefty : lefty * lefty,
+                (leftx > 0) ? leftx * leftx : -leftx * leftx,
+                (rightx > 0) ? rightx * rightx : -rightx * rightx
+            );
             if (gamepad1.y) {
                 ramp.setRampPosUp();
             }
