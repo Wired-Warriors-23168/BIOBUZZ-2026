@@ -7,13 +7,12 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import org.firstinspires.ftc.teamcode.Subsystems.Vision;
 
-/** Test ONLY the camera (does not move the robot, turret, or flywheel). */
-@TeleOp(name = "Hive MultiTag Aim Diagnostic")
+/** Camera-only diagnostic; no motors are driven. */
+@TeleOp(name = "Hive Single POI Diagnostic")
 public class HiveAimDiagnostic extends LinearOpMode {
 
-    private volatile int profile = Vision.RED_CLOSE;
-    // -1=auto, 30=red scoring,34=red audience,
-    // 38=blue audience,42=blue scoring
+    private volatile boolean blueAlliance = false;
+    // -1=auto, 30/34 red, 38/42 blue
     private volatile int preferredCluster = -1;
     private volatile int singleTagId = -1;
 
@@ -22,62 +21,61 @@ public class HiveAimDiagnostic extends LinearOpMode {
         Vision vision = new Vision(hardwareMap);
         FtcDashboard dashboard = FtcDashboard.getInstance();
 
-        // Use the working direct config API, not @Config.
-        dashboard.addConfigVariable("HIVE_AIM_TEST", "Profile_0RC_1RF_2BC_3BF",
-                new ValueProvider<Integer>() {
-                    public Integer get() { return profile; }
-                    public void set(Integer value) {
-                        if (value != null && value >= 0 && value <= 3) profile = value;
+        dashboard.addConfigVariable("HIVE_AIM_TEST", "BlueAlliance",
+                new ValueProvider<Boolean>() {
+                    @Override public Boolean get() { return blueAlliance; }
+                    @Override public void set(Boolean value) {
+                        if (value != null) blueAlliance = value;
                     }
                 });
         dashboard.addConfigVariable("HIVE_AIM_TEST", "PreferredClusterBase_-1Auto_30_34_38_42",
                 new ValueProvider<Integer>() {
-                    public Integer get() { return preferredCluster; }
-                    public void set(Integer value) { if (value != null) preferredCluster = value; }
+                    @Override public Integer get() { return preferredCluster; }
+                    @Override public void set(Integer value) {
+                        if (value != null) preferredCluster = value;
+                    }
                 });
         dashboard.addConfigVariable("HIVE_AIM_TEST", "SingleTagID_-1Any",
                 new ValueProvider<Integer>() {
-                    public Integer get() { return singleTagId; }
-                    public void set(Integer value) { if (value != null) singleTagId = value; }
+                    @Override public Integer get() { return singleTagId; }
+                    @Override public void set(Integer value) {
+                        if (value != null) singleTagId = value;
+                    }
                 });
-
         try {
             telemetry.addLine("Camera only: no motors will move");
-            telemetry.addLine("Change HIVE_AIM_TEST in Dashboard");
+            telemetry.addLine("Set HIVE_POI Forward/Right/Up in Dashboard");
             telemetry.update();
             waitForStart();
 
             while (opModeIsActive()) {
-                vision.selectProfile(profile);
+                vision.selectAlliance(blueAlliance);
                 vision.setPreferredClusterBase(preferredCluster);
                 vision.setTargetTagId(singleTagId);
                 vision.update();
 
-                telemetry.addData("Profile", vision.getSelectedProfileName());
-                telemetry.addData("LL Pipeline expected / reported", "%d / %d",
+                telemetry.addData("Alliance", vision.getSelectedProfileName());
+                telemetry.addData("LL expected / reported", "%d / %d",
                         vision.getSelectedPipelineSlot(), vision.getResultPipelineSlot());
                 telemetry.addData("Has Target", vision.hasTarget());
-                telemetry.addData("Tag ID / Cluster / Tag Count", "%d / %d / %d",
+                telemetry.addData("Tag / Base / Tags Used", "%d / %d / %d",
                         vision.getDetectedTagId(), vision.getSelectedClusterBase(),
                         vision.getUsedTagCount());
-                telemetry.addData("Corrected POI TX (deg)", vision.hasTarget() ?
-                        String.format("%.2f",vision.getTx()) : "NO TARGET");
-                telemetry.addData("Original LL pipeline TX", vision.getPipelineTx());
-                telemetry.addData("Camera-to-POI 3D distance (m)", vision.getPoi3DDistanceMeters());
-                telemetry.addData("Camera X/Z plane distance (m)", vision.getDistanceMeters());
-                telemetry.addData("Pose consistency error (m)", vision.getPoseConsistencyErrorMeters());
+                telemetry.addData("Corrected tx", vision.hasTarget() ? vision.getTx() : "NO TARGET");
+                telemetry.addData("Original pipeline tx", vision.getPipelineTx());
+                telemetry.addData("POI XZ distance m", vision.getDistanceMeters());
+                telemetry.addData("POI 3D distance m", vision.getPoi3DDistanceMeters());
+                telemetry.addData("Pose consistency error m", vision.getPoseConsistencyErrorMeters());
                 telemetry.update();
 
                 TelemetryPacket packet = new TelemetryPacket();
                 packet.put("Has Target", vision.hasTarget());
-                packet.put("Selected Cluster", vision.getSelectedClusterBase());
+                packet.put("Cell Base", vision.getSelectedClusterBase());
                 packet.put("Tags Used", vision.getUsedTagCount());
                 if (vision.hasTarget()) {
-                    packet.put("Corrected POI TX", vision.getTx());
-                    if (Double.isFinite(vision.getPipelineTx()))
-                        packet.put("Original LL Pipeline TX", vision.getPipelineTx());
-                    packet.put("3D distance m", vision.getPoi3DDistanceMeters());
-                    packet.put("Pose consistency error m", vision.getPoseConsistencyErrorMeters());
+                    packet.put("Corrected tx deg", vision.getTx());
+                    packet.put("POI XZ distance m", vision.getDistanceMeters());
+                    packet.put("POI 3D distance m", vision.getPoi3DDistanceMeters());
                 }
                 dashboard.sendTelemetryPacket(packet);
                 sleep(60);

@@ -1,3 +1,4 @@
+
 package org.firstinspires.ftc.teamcode.OpModes.Other;
 
 import com.acmerobotics.dashboard.FtcDashboard;
@@ -23,8 +24,9 @@ import java.util.function.Supplier;
  * Uses DIRECT addConfigVariable registration because automatic @Config
  * updates did not work reliably on this team's Robot Controller.
  *
- * The selected Limelight profile determines which AprilTags and POI
- * offsets are used. Verify Vision.java's four pipeline slot numbers first.
+ * Uses the unified POI and one Limelight pipeline for each alliance.
+ * Defaults to the calibrated ground distance from Vision.getDistanceMeters().
+ * Set BlueAlliance in Dashboard before tuning.
  */
 @TeleOp(name = "Shot Map Tuner POI")
 public class ShotMapTuner extends LinearOpMode {
@@ -33,9 +35,14 @@ public class ShotMapTuner extends LinearOpMode {
     private static final String FLYWHEEL_NAME = "flywheel";
     private static final String HOOD_NAME = "hood";
 
-    private static final double MIN_DISTANCE_M = 0.50;
-    private static final double MAX_DISTANCE_M = 5.00;
-    private static final double STEP_M = 0.25;
+    private static final double MIN_DISTANCE_M = 0.2;
+    private static final double MAX_DISTANCE_M = 1.25;
+    private static final double STEP_M = 0.35;
+
+    // Filtering is only used for shot-point selection; raw vision is preserved
+    // and shown separately for diagnosing any underlying measurement issues.
+    private static final double DISTANCE_FILTER_ALPHA = 0.25;
+    private static final double SHOT_POINT_HYSTERESIS_M = 0.04;
     private static final int POINTS = (int) Math.round(
             (MAX_DISTANCE_M - MIN_DISTANCE_M) / STEP_M) + 1;
 
@@ -50,7 +57,7 @@ public class ShotMapTuner extends LinearOpMode {
     private volatile int targetTagId = -1;
     // -1=auto, 30/34 red cells, 38/42 blue cells.
     private volatile int preferredClusterBase = -1;
-    private volatile int pipelineProfile = Vision.RED_CLOSE;
+    private volatile boolean blueAlliance = false;
     private volatile boolean exportMap = false;
 
     private static double clamp(double v, double low, double high) {
@@ -83,9 +90,9 @@ public class ShotMapTuner extends LinearOpMode {
         addSetting(dashboard, "SHOT_MAP_CONTROL", "PreferredClusterBase",
                 () -> preferredClusterBase,
                 v -> { if (v != null) preferredClusterBase = v; });
-        addSetting(dashboard, "SHOT_MAP_CONTROL", "PipelineProfile_0RedClose_1RedFar_2BlueClose_3BlueFar",
-                () -> pipelineProfile,
-                v -> { if (v != null && v >= 0 && v <= 3) pipelineProfile = v; });
+        addSetting(dashboard, "SHOT_MAP_CONTROL", "BlueAlliance",
+                () -> blueAlliance,
+                v -> blueAlliance = v != null && v);
         addSetting(dashboard, "SHOT_MAP_CONTROL", "ExportMapToLogcat",
                 () -> exportMap, v -> exportMap = v != null && v);
 
@@ -129,6 +136,28 @@ public class ShotMapTuner extends LinearOpMode {
         return Math.max(0, Math.min(POINTS - 1, index));
     }
 
+    // Keep an already selected 0.25 m point until the filtered distance
+    // has crossed the midpoint by an additional 4 cm. This prevents
+    // alternating between neighboring points near the threshold.
+    private int getStablePointIndex(double meters, int previousIndex) {
+        int nearest = getPointIndex(meters);
+        if (nearest < 0) return -1;
+        if (previousIndex < 0 || previousIndex >= POINTS) return nearest;
+
+        int index = previousIndex;
+        while (index < POINTS - 1 &&
+                meters > MIN_DISTANCE_M + (index + 0.5) * STEP_M
+                        + SHOT_POINT_HYSTERESIS_M) {
+            index++;
+        }
+        while (index > 0 &&
+                meters < MIN_DISTANCE_M + (index - 0.5) * STEP_M
+                        - SHOT_POINT_HYSTERESIS_M) {
+            index--;
+        }
+        return index;
+    }
+
     private void exportShotMap() {
         RobotLog.ii("SHOT_MAP", "// {distanceMeters, flywheelTicksPerSecond, hoodServoPosition}");
         RobotLog.ii("SHOT_MAP", "double[][] SHOT_MAP = {");
@@ -148,6 +177,9 @@ public class ShotMapTuner extends LinearOpMode {
         DcMotorEx flywheel = hardwareMap.get(DcMotorEx.class, FLYWHEEL_NAME);
         Servo hood = hardwareMap.get(Servo.class, HOOD_NAME);
         Vision vision = new Vision(hardwareMap);
+        // Vision.selectAlliance() switches pipelines unconditionally.
+        // Initialize it once, not on every update loop.
+        vision.selectAlliance(blueAlliance);
 
         flywheel.setPower(0.0);
         flywheel.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
@@ -156,37 +188,85 @@ public class ShotMapTuner extends LinearOpMode {
 
         FtcDashboard dashboard = FtcDashboard.getInstance();
         registerDashboard(dashboard);
-        telemetry.addLine("Verify Vision.java's four pipeline slots before tuning!");
+        telemetry.addLine("Verify red/blue Limelight pipeline slots before tuning!");
         telemetry.addLine("Shot map ready; shooter disabled by default");
         telemetry.update();
 
-        int lastProfile = pipelineProfile;
+        boolean lastAlliance = blueAlliance;
         boolean last3DMode = use3DDistance;
+        boolean lastUseLimelight = useLimelight;
+
+        double lastFrameTimestamp = Double.NaN;
+        double filteredMeters = Double.NaN;
+        int lastVisionCluster = -1;
+        int stablePointIndex = -1;
         try {
             waitForStart();
             while (opModeIsActive()) {
-                // Changes to the vision profile or distance mode require
-                // another explicit shooter enable for safety.
-                int profile = pipelineProfile;
+                // Changing alliance or distance mode requires re-enabling shooter.
+                boolean selectedBlue = blueAlliance;
                 boolean distance3D = use3DDistance;
-                if (profile != lastProfile || distance3D != last3DMode) {
+                boolean allianceChanged = selectedBlue != lastAlliance;
+                boolean distanceSourceChanged =
+                        distance3D != last3DMode || useLimelight != lastUseLimelight;
+                if (allianceChanged || distanceSourceChanged) {
                     enableShooter = false;
                     flywheel.setPower(0.0);
-                    lastProfile = profile;
+                    if (allianceChanged) {
+                        vision.selectAlliance(selectedBlue);
+                    }
+                    lastAlliance = selectedBlue;
                     last3DMode = distance3D;
+                    lastUseLimelight = useLimelight;
+                    filteredMeters = Double.NaN;
+                    lastFrameTimestamp = Double.NaN;
+                    lastVisionCluster = -1;
+                    stablePointIndex = -1;
                 }
 
-                vision.selectProfile(profile);
                 vision.setTargetTagId(targetTagId);
                 vision.setPreferredClusterBase(preferredClusterBase);
                 vision.update();
 
+                // Always display raw horizontal (TeleOp-equivalent) and 3D
+                // ranges so an incorrect distance mode is immediately visible.
+                double rawGroundMeters = vision.getDistanceMeters();
+                double raw3DMeters = vision.getPoi3DDistanceMeters();
                 double measuredMeters = distance3D
-                        ? vision.getPoi3DDistanceMeters()
-                        : vision.getDistanceMeters();
+                        ? raw3DMeters : rawGroundMeters;
+
+                // Only filter NEW Limelight frames, not repeated reads of the
+                // same image. Never mix different hive cells in one filter.
+                if (vision.hasTarget() && Double.isFinite(measuredMeters)) {
+                    double timestamp = vision.getFrameTimestamp();
+                    int cluster = vision.getSelectedClusterBase();
+                    boolean newFrame = Double.isFinite(timestamp) &&
+                            (!Double.isFinite(lastFrameTimestamp)
+                                    || timestamp != lastFrameTimestamp);
+                    boolean newCell = cluster != lastVisionCluster;
+                    if (newCell || !Double.isFinite(filteredMeters)) {
+                        filteredMeters = measuredMeters;
+                        lastVisionCluster = cluster;
+                        lastFrameTimestamp = timestamp;
+                        stablePointIndex = -1;
+                    } else if (newFrame) {
+                        filteredMeters += DISTANCE_FILTER_ALPHA *
+                                (measuredMeters - filteredMeters);
+                        lastFrameTimestamp = timestamp;
+                    }
+                } else {
+                    filteredMeters = Double.NaN;
+                    lastFrameTimestamp = Double.NaN;
+                    lastVisionCluster = -1;
+                    stablePointIndex = -1;
+                }
+
                 double chosenMeters = useLimelight
-                        ? measuredMeters : manualDistanceMeters;
-                int index = getPointIndex(chosenMeters);
+                        ? filteredMeters : manualDistanceMeters;
+                int index = useLimelight
+                        ? getStablePointIndex(chosenMeters, stablePointIndex)
+                        : getPointIndex(chosenMeters);
+                stablePointIndex = index;
 
                 double requestedTPS = 0.0;
                 double requestedHood = Double.NaN;
@@ -230,9 +310,20 @@ public class ShotMapTuner extends LinearOpMode {
                     packet.put("POI 3D m", vision.getPoi3DDistanceMeters());
                 }
                 if (Double.isFinite(vision.getTagCenterDistanceMeters())) {
-                    packet.put("Tag Center Horizontal m", vision.getTagCenterDistanceMeters());
+                    // This older diagnostic is camera-XZ, not true floor distance.
+                    packet.put("Tag Center Camera XZ m", vision.getTagCenterDistanceMeters());
                 }
                 packet.put("Using 3D Distance", distance3D);
+                packet.put("Distance Source", useLimelight ? "LIMELIGHT" : "MANUAL");
+                packet.put("Vision Status", vision.getVisionStatus());
+                if (Double.isFinite(rawGroundMeters)) {
+                    packet.put("Raw Ground m (same as TeleOp)", rawGroundMeters);
+                }
+                if (Double.isFinite(filteredMeters)) {
+                    packet.put("Filtered Distance m", filteredMeters);
+                }
+                packet.put("Distance Method", vision.getDistanceMethod());
+                packet.put("Camera-POI Height m", vision.getCameraToPoiHeightMeters());
                 if (Double.isFinite(chosenMeters)) {
                     packet.put("Selected Distance m", chosenMeters);
                 }
@@ -249,9 +340,17 @@ public class ShotMapTuner extends LinearOpMode {
                 telemetry.addData("Cluster / Tags", "%d / %d",
                         vision.getSelectedClusterBase(), vision.getUsedTagCount());
                 telemetry.addData("Corrected Tx", vision.hasTarget() ? vision.getTx() : "NO TAG");
-                telemetry.addData("POI Horiz m", vision.getDistanceMeters());
+                telemetry.addData("Raw Ground m (TeleOp)", rawGroundMeters);
+                telemetry.addData("Filtered Distance m", filteredMeters);
+                telemetry.addData("Distance Source", useLimelight ? "LIMELIGHT" : "MANUAL");
+                telemetry.addData("Using 3D Distance", distance3D);
+                telemetry.addData("Vision Status", vision.getVisionStatus());
+                telemetry.addData("Frame Age ms", "%.0f", vision.getFrameAgeMs());
                 telemetry.addData("POI 3D m", vision.getPoi3DDistanceMeters());
-                telemetry.addData("Tag Center Horiz m", vision.getTagCenterDistanceMeters());
+                telemetry.addData("Tag Center Camera XZ m", vision.getTagCenterDistanceMeters());
+                telemetry.addData("Distance Method", vision.getDistanceMethod());
+                telemetry.addData("Camera-POI Height m", "%.3f",
+                        vision.getCameraToPoiHeightMeters());
                 telemetry.addData("Selected Shot Point m", Double.isFinite(pointMeters)
                         ? String.format(Locale.US, "%.2f", pointMeters)
                         : "NO VALID DISTANCE");
@@ -264,7 +363,7 @@ public class ShotMapTuner extends LinearOpMode {
                     exportMap = false;
                     exportShotMap();
                 }
-                sleep(50);
+                sleep(20);
             }
         } finally {
             enableShooter = false;

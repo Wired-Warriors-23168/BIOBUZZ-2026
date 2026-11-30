@@ -3,12 +3,13 @@ package org.firstinspires.ftc.teamcode.Subsystems;
 import static org.firstinspires.ftc.robotcore.external.BlocksOpModeCompanion.hardwareMap;
 import static org.firstinspires.ftc.robotcore.external.BlocksOpModeCompanion.telemetry;
 
+import com.pedropathing.utils.BijectiveMap;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.seattlesolvers.solverslib.controller.PIDFController;
-
+import com.seattlesolvers.solverslib.util.InterpLUT;
 
 public class Shooter {
 
@@ -17,8 +18,17 @@ public class Shooter {
     double pollenSpeed = 0;
     double idleSpeed = 0;
 
+    InterpLUT speedMap = new InterpLUT();
 
     public Shooter(HardwareMap hwMap, boolean isRamen) {
+
+        speedMap.add(0.6, 1060);
+        speedMap.add(1.0, 1060);
+        speedMap.add(1.4, 1060);
+
+
+
+
         flywheel = hwMap.get(DcMotorEx.class, "flywheel");
 
         if (isRamen) {
@@ -60,6 +70,10 @@ public class Shooter {
         flywheel.setPower(0);
     }
 
+
+    public void shotmapSpeed(double dist) {
+        flywheel.setVelocity(speedMap.get(dist));
+    }
     public double getFlywheelSpeed() {return flywheel.getVelocity();}
     public double getFlywheelData() {return  flywheel.getCurrentPosition();}
     public void updateFlywheelSpeedUp() {

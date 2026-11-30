@@ -19,32 +19,45 @@ import java.util.function.Supplier;
 import java.util.function.Consumer;
 
 /**
- * BIOBUZZ hive aiming using any tag from the selected alliance (30..37 red,
- * 38..45 blue). Each 4-tag CELL cluster is treated separately; multiple tags
- * within ONE cluster are averaged to reduce single-tag jitter.
+ * Single-POI BIOBUZZ aiming. Any one of 8 alliance tags can contribute.
+ * Four-tag cell bases are RED: 30/34, BLUE: 38/42.
+ * Every cell uses its FIRST tag (30, 34, 38 or 42) as the POI anchor.
+ * The ONE shared Forward/Right/Up POI is adjusted relative to that anchor.
  *
- * Existing pipeline POI offsets are treated as offsets relative to tag 33/37
- * (red) or tag 38/42 (blue). Published BIOBUZZ tag-center positions are
- * [-6.5, -2.75, +2.75, +6.5] inches within each 4-tag cluster.
+ * Multiple detected tags on ONE cell are averaged. Different cells are
+ * never mixed because the hive can tilt between cells.
  *
- * WARNING: the HIVE tilts. These offsets define a target rigidly attached
- * to each CELL/tag cluster, not a stationary field/world coordinate.
- * Confirm the chosen reference POI really is the desired opening/corner.
+ * Limelight pipeline POI offsets should be zero; this code performs
+ * all target-space POI transformations. Verify the physical aim point.
  */
 public class Vision {
 
     public final Limelight3A limelight;
 
-    public static final int RED_CLOSE = 2;
-    public static final int RED_FAR = 3;
-    public static final int BLUE_CLOSE = 0;
-    public static final int BLUE_FAR = 1;
+    // Use one physical Limelight pipeline per alliance.
+    // These slots match the previous Red Close / Blue Close slots.
+    // Confirm the red slot detects 30-37 and the blue slot 38-45.
+    public static final int RED_PIPELINE_SLOT = 2;
+    public static final int BLUE_PIPELINE_SLOT = 0;
 
-    // IMPORTANT: adjust these to the actual installed pipeline slots.
-    public static final int RED_CLOSE_SLOT = 2;
-    public static final int RED_FAR_SLOT = 3;
-    public static final int BLUE_CLOSE_SLOT = 0;
-    public static final int BLUE_FAR_SLOT = 1;
+    // Base/reference tags for the four cells, in meters.
+    public static final int RED_CELL_A = 30;
+    public static final int RED_CELL_B = 34;
+    public static final int BLUE_CELL_A = 38;
+    public static final int BLUE_CELL_B = 42;
+
+    // Shared software POI relative to every cell's FIRST tag (index 0).
+    // Initial values are your most recent Close-profile values.
+    // They are NOT necessarily the correct offsets after moving the anchor
+    // from red tag 33/37 to red tag 30/34. Recheck aiming physically.
+    private static volatile double poiForwardMeters = -0.18;
+    private static volatile double poiRightMeters = 0.165;
+    private static volatile double poiUpMeters = -0.16;
+
+    // Measure the vertical separation from the camera lens to the actual
+    // POI on the hive with a ruler. 1.03 m is a PROVISIONAL value inferred
+    // from two robot measurements; adjust before tuning a shot map.
+    private static volatile double cameraToPoiHeightMeters = 1.03;
 
     // Tag centers along the printed cluster, in METERS.
     private static final double[] CENTER_X = {
@@ -58,47 +71,35 @@ public class Vision {
     // target-space/camera-space 3D poses. Never use one to steer in that case.
     private static final double MAX_POSE_ERROR_METERS = 0.20;
 
-    private static final class Profile {
-        final String name;
-        final int slot;
-        final boolean red;
-        final double forward, right, up;
+    // Limelight Settings -> Camera Pose in Robot Space (from your screenshot).
+    // If you change the mounting configuration in Limelight, update these.
+    // Roll = 0, so only yaw and pitch are needed for this mount.
+    private static final double LL_PITCH_DEG = 120.0;
+    private static final double LL_YAW_DEG = 180.0;
+    private static final double LL_FORWARD_METERS = 0.0;
+    private static final double LL_RIGHT_METERS = 0.0;
+    private static final double LL_UP_METERS = 0.0;
 
-        Profile(String name, int slot, boolean red,
-                double forward, double right, double up) {
-            this.name = name;
-            this.slot = slot;
-            this.red = red;
-            this.forward = forward;
-            this.right = right;
-            this.up = up;
-        }
-    }
+    // Limelight/SDK versions can differ in how pitch is interpreted.
+    // The robot-space tag pose is used to select the interpretation that
+    // agrees with the camera's own mounting transform. -1 is the fallback.
+    private double pitchSign = -1.0;
+    private double mountPoseErrorMeters = Double.NaN;
+    private double cameraXZDistanceMeters = Double.NaN;
+    private double tagCenterGroundDistanceMeters = Double.NaN;
+    private String distanceMethod = "UNAVAILABLE";
 
-    // Array indices MUST match the constants above: 0=Blue Close,
-    // 1=Blue Far, 2=Red Close, 3=Red Far. Pipeline slots remain unchanged.
-    // Tuned software POI offsets, in meters.
-    private static final Profile[] PROFILES = {
-            new Profile("Blue Close", BLUE_CLOSE_SLOT, false, 0.20, +0.33, 0.10),
-            new Profile("Blue Far", BLUE_FAR_SLOT, false, 0.20, 0.0, 0.10),
-            new Profile("Red Close", RED_CLOSE_SLOT, true, 0.20, 0.33 , 0.10),
-            new Profile("Red Far", RED_FAR_SLOT, true, 0.20, 0.0, 0.10)
-    };
-
-    // Adjustable live through FTC Dashboard (manual registration, no @Config).
-    // true = swap Close/Far on this cell; false = use original profile offsets.
-    // Defaults preserve the previous Vision.java behavior.
-    private static volatile boolean flipRed30 = true;
-    private static volatile boolean flipBlue42 = true;
-
-    private int selectedProfile = RED_CLOSE;
+    private boolean blueAlliance = false; // Default RED; selectAlliance() overrides this.
     private int targetTagId = -1; // Optional exact tag filter; -1 = any matching tag
-    private int preferredClusterBase = -1; // 30/34/38/42; -1 = automatic
+    private volatile int preferredClusterBase = -1; // 30/34/38/42; -1 = automatic
     private int detectedTagId = -1;
     private int selectedClusterBase = -1;
     private int lastChosenClusterBase = -1;
     private int usedTagCount = 0;
     private int resultPipelineSlot = -1;
+    private String rawTagIds = "none";
+    private String acceptedTagIds = "none";
+    private String visionStatus = "NOT STARTED";
 
     private double txDegrees = 0; // defaults to zero when there is no target
     private double pipelineTxDegrees = Double.NaN;
@@ -108,11 +109,17 @@ public class Vision {
     private double poseConsistencyErrorMeters = Double.NaN;
     private double activeRightOffsetMeters = Double.NaN;
 
+    // Timestamp identifies distinct Limelight frames (Limelight-local clock).
+    // Age is estimated in Control Hub milliseconds for yaw compensation.
+    private double frameTimestamp = Double.NaN;
+    private double frameAgeMs = Double.NaN;
+    private static final long MAX_STALENESS_MS = 250;
+
     public Vision(HardwareMap hwMap) {
         limelight = hwMap.get(Limelight3A.class, "limelight");
-        limelight.pipelineSwitch(PROFILES[selectedProfile].slot);
+        limelight.pipelineSwitch(getSelectedPipelineSlot());
         limelight.start();
-        registerCornerControls();
+        registerPoiControls();
     }
 
     private static <T> void addSetting(
@@ -121,53 +128,69 @@ public class Vision {
             Supplier<T> getter,
             Consumer<T> setter) {
         dashboard.addConfigVariable(
-                "HIVE_CORNER_MAPPING",
+                "HIVE_POI",
                 name,
                 new ValueProvider<T>() {
-                    @Override
-                    public T get() {
-                        return getter.get();
-                    }
-
-                    @Override
-                    public void set(T value) {
+                    @Override public T get() { return getter.get(); }
+                    @Override public void set(T value) {
                         if (value != null) setter.accept(value);
                     }
                 });
     }
 
-    private static void registerCornerControls() {
+    private void registerPoiControls() {
         FtcDashboard dashboard = FtcDashboard.getInstance();
-        addSetting(dashboard, "FlipRed30",
-                () -> flipRed30, v -> flipRed30 = v);
-        addSetting(dashboard, "FlipBlue42",
-                () -> flipBlue42, v -> flipBlue42 = v);
+        addSetting(dashboard, "ForwardMeters", () -> poiForwardMeters,
+                v -> { if (Double.isFinite(v)) poiForwardMeters = v; });
+        addSetting(dashboard, "RightMeters", () -> poiRightMeters,
+                v -> { if (Double.isFinite(v)) poiRightMeters = v; });
+        addSetting(dashboard, "UpMeters", () -> poiUpMeters,
+                v -> { if (Double.isFinite(v)) poiUpMeters = v; });
+        addSetting(dashboard, "CameraToPoiHeightMeters",
+                () -> cameraToPoiHeightMeters,
+                v -> { if (Double.isFinite(v) && v >= 0) cameraToPoiHeightMeters = v; });
+        // -1: auto-select visible cell. 30/34/38/42: force one cell.
+        addSetting(dashboard, "PreferredClusterBase", () -> preferredClusterBase,
+                v -> {
+                    if (v != null && (v == -1 || v == 30 || v == 34 || v == 38 || v == 42)) {
+                        setPreferredClusterBase(v);
+                    }
+                });
     }
 
-    public boolean isFlipRed30() { return flipRed30; }
-    public boolean isFlipBlue42() { return flipBlue42; }
-
-    public void selectProfile(int profile) {
-        if (profile < 0 || profile >= PROFILES.length) return;
-        if (profile != selectedProfile) {
-            selectedProfile = profile;
-            lastChosenClusterBase = -1;
-            clearReading();
-            limelight.pipelineSwitch(PROFILES[selectedProfile].slot);
-        }
+    /** Select RED or BLUE once when starting the OpMode or on alliance change. */
+    public void selectAlliance(boolean blue) {
+        // Always issue the pipeline command, even if selecting the default color.
+        blueAlliance = blue;
+        // Avoid carrying an old tag/cell restriction across alliance changes.
+        preferredClusterBase = -1;
+        targetTagId = -1;
+        lastChosenClusterBase = -1;
+        clearReading();
+        limelight.pipelineSwitch(getSelectedPipelineSlot());
     }
 
     /** -1 = auto; otherwise use only one CELL cluster: 30, 34, 38, or 42. */
     public void setPreferredClusterBase(int base) {
-        preferredClusterBase = base;
+        if (base != -1 && base != 30 && base != 34 && base != 38 && base != 42) return;
+        if (preferredClusterBase != base) {
+            preferredClusterBase = base;
+            lastChosenClusterBase = -1;
+        }
     }
 
     /** -1 = any tag in alliance; otherwise restrict to one ID. For debugging. */
     public void setTargetTagId(int id) { targetTagId = id; }
 
-    public int getSelectedProfile() { return selectedProfile; }
-    public String getSelectedProfileName() { return PROFILES[selectedProfile].name; }
-    public int getSelectedPipelineSlot() { return PROFILES[selectedProfile].slot; }
+    public boolean isBlueAlliance() { return blueAlliance; }
+    public int getPreferredClusterBase() { return preferredClusterBase; }
+    public String getRawTagIds() { return rawTagIds; }
+    public String getAcceptedTagIds() { return acceptedTagIds; }
+    public String getVisionStatus() { return visionStatus; }
+    public String getSelectedProfileName() { return blueAlliance ? "Blue" : "Red"; }
+    public int getSelectedPipelineSlot() {
+        return blueAlliance ? BLUE_PIPELINE_SLOT : RED_PIPELINE_SLOT;
+    }
     public int getResultPipelineSlot() { return resultPipelineSlot; }
     public int getDetectedTagId() { return detectedTagId; }
     public int getSelectedClusterBase() { return selectedClusterBase; }
@@ -179,19 +202,28 @@ public class Vision {
 
     /** Limelight's ORIGINAL pipeline tx (not the corrected angle). */
     public double getPipelineTx() { return pipelineTxDegrees; }
+    /** Estimated horizontal distance from CAMERA lens to POI, not robot center.
+     * Uses 3D range and physical vertical camera-to-POI separation. */
     public double getDistanceMeters() { return distanceMeters; }
+    /** Old, camera-relative X/Z distance, for comparison during testing. */
+    public double getCameraXZDistanceMeters() { return cameraXZDistanceMeters; }
+    /** Limelight's own robot-space ground distance to tag center, not the POI. */
+    public double getTagCenterGroundDistanceMeters() { return tagCenterGroundDistanceMeters; }
+    /** HEIGHT_CALIBRATED_3D or HEIGHT_EXCEEDS_RANGE (unavailable). */
+    public String getDistanceMethod() { return distanceMethod; }
+    /** Difference between our mount transform and Limelight's robot-space tag pose. */
+    public double getMountPoseErrorMeters() { return mountPoseErrorMeters; }
+    public double getMountPitchSign() { return pitchSign; }
     public double getDistanceInches() { return distanceMeters * 39.37007874015748; }
+    public double getCameraToPoiHeightMeters() { return cameraToPoiHeightMeters; }
     public double getPoi3DDistanceMeters() { return threeDDistanceMeters; }
     public double getTagCenterDistanceMeters() { return tagCenterDistanceMeters; }
     public double getPoseConsistencyErrorMeters() { return poseConsistencyErrorMeters; }
-    /** Applied POI right offset for the selected cell, relative to the anchor tag. */
+    /** Shared POI right offset relative to this cell's base tag. */
     public double getActiveRightOffsetMeters() { return activeRightOffsetMeters; }
     public boolean hasTarget() { return usedTagCount > 0; }
-
-    public void aimClose() { selectProfile(RED_CLOSE); }
-    public void aimFar() { selectProfile(RED_FAR); }
-    public void aimBlueClose() { selectProfile(BLUE_CLOSE); }
-    public void aimBlueFar() { selectProfile(BLUE_FAR); }
+    public double getFrameTimestamp() { return frameTimestamp; }
+    public double getFrameAgeMs() { return frameAgeMs; }
 
     private void clearReading() {
         detectedTagId = -1;
@@ -201,10 +233,19 @@ public class Vision {
         txDegrees = 0;
         pipelineTxDegrees = Double.NaN;
         distanceMeters = Double.NaN;
+        cameraXZDistanceMeters = Double.NaN;
+        mountPoseErrorMeters = Double.NaN;
+        tagCenterGroundDistanceMeters = Double.NaN;
+        distanceMethod = "UNAVAILABLE";
         threeDDistanceMeters = Double.NaN;
         tagCenterDistanceMeters = Double.NaN;
         poseConsistencyErrorMeters = Double.NaN;
         activeRightOffsetMeters = Double.NaN;
+        frameTimestamp = Double.NaN;
+        frameAgeMs = Double.NaN;
+        rawTagIds = "none";
+        acceptedTagIds = "none";
+        visionStatus = "NO RESULT";
     }
 
     private static int clusterBase(int id) {
@@ -216,36 +257,16 @@ public class Vision {
         return red ? id >= 30 && id <= 37 : id >= 38 && id <= 45;
     }
 
-    // The corner is selected once per CELL, independent of which tag is seen.
-    // The two Dashboard switches allow either opposite-face mapping to be
-    // reversed independently. Neither changes the tag spacing / rotation math.
-    private static double rightOffsetForCluster(Profile profile, int base) {
-        if (base == 30 && flipRed30) {
-            if (profile == PROFILES[RED_CLOSE]) return PROFILES[RED_FAR].right;
-            if (profile == PROFILES[RED_FAR]) return PROFILES[RED_CLOSE].right;
-        }
-
-        if (base == 42 && flipBlue42) {
-            if (profile == PROFILES[BLUE_CLOSE]) return PROFILES[BLUE_FAR].right;
-            if (profile == PROFILES[BLUE_FAR]) return PROFILES[BLUE_CLOSE].right;
-        }
-
-        return profile.right;
-    }
-
-    /** Tag-local 3D POI relative to the observed tag center, in meters.
-     *  The anchor is the outermost tag used by the team's original pipelines:
-     *  red 33/37 (index 3), blue 38/42 (index 0). */
-    private static double[] poiInSeenTagSpace(Profile profile, int id) {
+    /**
+     * Convert the SHARED POI (relative to the first tag of this cell)
+     * into the local coordinates of whichever tag we actually detected.
+     * Example: tag 33 (index 3) uses the same target as tag 30 (index 0).
+     * No Close/Far profiles, cluster-specific flips, or mirrored anchors.
+     */
+    private static double[] poiInSeenTagSpace(int id) {
         int tagIndex = (id - 30) % 4;
-        int anchorIndex = profile.red ? 3 : 0;
-        double calibratedRight = rightOffsetForCluster(profile, clusterBase(id));
-
-        double right = calibratedRight
-                + CENTER_X[anchorIndex]
-                - CENTER_X[tagIndex];
-
-        return new double[]{right, -profile.up, profile.forward};
+        double right = poiRightMeters + CENTER_X[0] - CENTER_X[tagIndex];
+        return new double[]{right, -poiUpMeters, poiForwardMeters};
     }
 
     private static double[] multiply(double[][] m, double[] v) {
@@ -276,6 +297,84 @@ public class Vision {
     private static double[][] rz(double a) {
         double c = Math.cos(a), s = Math.sin(a);
         return new double[][] {{c,-s,0},{s,c,0},{0,0,1}};
+    }
+
+    /**
+     * Camera XYZ -> robot Forward/Right/Up for the exact mounting shown in
+     * Limelight: roll 0, pitch 120, yaw 180, position (0, 0, 0) meters.
+     * Camera coordinates: X right, Y down, Z forward.
+     * Pitch sign is checked against getTargetPoseRobotSpace() below.
+     */
+    private static double[] cameraToRobot(double[] camera, double pitchSign) {
+        double p = Math.toRadians(LL_PITCH_DEG);
+        double yaw = Math.toRadians(LL_YAW_DEG);
+
+        // Camera basis at zero mounting rotation:
+        // robot forward = camera Z, robot right = camera X,
+        // robot up = -camera Y.
+        double forward = camera[2];
+        double right = camera[0];
+        double up = -camera[1];
+
+        // Rotate by camera pitch about the robot-right axis.
+        double pitchedForward = Math.cos(p) * forward
+                - pitchSign * Math.sin(p) * up;
+        double pitchedUp = pitchSign * Math.sin(p) * forward
+                + Math.cos(p) * up;
+
+        // Rotate horizontally about robot up by mounting yaw.
+        double robotForward = Math.cos(yaw) * pitchedForward
+                + Math.sin(yaw) * right + LL_FORWARD_METERS;
+        double robotRight = -Math.sin(yaw) * pitchedForward
+                + Math.cos(yaw) * right + LL_RIGHT_METERS;
+        double robotUp = pitchedUp + LL_UP_METERS;
+
+        return new double[]{robotForward, robotRight, robotUp};
+    }
+
+    /**
+     * Like cameraToRobot(), but rotates a displacement vector without adding
+     * the camera's Forward/Right/Up translation. Important when adding the
+     * small POI offset to Limelight's already-computed robot-space tag center.
+     */
+    private static double[] cameraVectorToRobot(double[] vector, double sign) {
+        double[] p = cameraToRobot(vector, sign);
+        return new double[]{
+                p[0] - LL_FORWARD_METERS,
+                p[1] - LL_RIGHT_METERS,
+                p[2] - LL_UP_METERS
+        };
+    }
+
+    /**
+     * Calibrate the pitch sign from the robot-space pose that Limelight
+     * already computes for the tag center. Not a field-map measurement.
+     * We do not change the pose used to compute corrected tx.
+     */
+    private void validateMountAgainstLimelight(
+            LLResultTypes.FiducialResult tag, double[] tagInCamera) {
+        Pose3D robotSpacePose = tag.getTargetPoseRobotSpace();
+        if (robotSpacePose == null || robotSpacePose.getPosition() == null) return;
+
+        Position pos = robotSpacePose.getPosition().toUnit(DistanceUnit.METER);
+        double[] actual = {pos.x, pos.y, pos.z};
+        if (!Double.isFinite(pos.x) || !Double.isFinite(pos.y)
+                || !Double.isFinite(pos.z)) return;
+
+        double positiveError = distance(cameraToRobot(tagInCamera, +1.0), actual);
+        double negativeError = distance(cameraToRobot(tagInCamera, -1.0), actual);
+        double minError = Math.min(positiveError, negativeError);
+
+        if (!Double.isFinite(mountPoseErrorMeters)
+                || minError < mountPoseErrorMeters) {
+            mountPoseErrorMeters = minError;
+        }
+
+        // Reject invalid/unconfigured target-pose-in-robot-space readings.
+        // Avoid flipping interpretations when both fit almost equally well.
+        if (minError < 0.25 && Math.abs(positiveError - negativeError) > 0.05) {
+            pitchSign = positiveError < negativeError ? +1.0 : -1.0;
+        }
     }
 
     private static double distance(double[] a, double[] b) {
@@ -333,38 +432,68 @@ public class Vision {
         final double area, error;
         final double[] aimCamera;
         final double tagCenterRange;
+        final double[] robotTagCenter;  // provided by Limelight
+        final double[] robotPoi;        // only if mounting transform agrees
         Candidate(int tagId, int base, double area, double error,
-                  double[] aimCamera, double tagCenterRange) {
+                  double[] aimCamera, double tagCenterRange,
+                  double[] robotTagCenter, double[] robotPoi) {
             this.tagId = tagId;
             this.base = base;
             this.area = area;
             this.error = error;
             this.aimCamera = aimCamera;
             this.tagCenterRange = tagCenterRange;
+            this.robotTagCenter = robotTagCenter;
+            this.robotPoi = robotPoi;
         }
     }
 
     public void update() {
         clearReading();
         LLResult result = limelight.getLatestResult();
-        if (result == null || !result.isValid()) return;
+        if (result == null) return;
 
+        // Read the raw IDs before applying alliance, cell, or pose filters.
         resultPipelineSlot = result.getPipelineIndex();
-        Profile profile = PROFILES[selectedProfile];
-        if (resultPipelineSlot != profile.slot) return;
-        pipelineTxDegrees = result.getTx();
-
         List<LLResultTypes.FiducialResult> detections = result.getFiducialResults();
-        if (detections == null || detections.isEmpty()) return;
+        if (detections != null && !detections.isEmpty()) {
+            StringBuilder ids = new StringBuilder();
+            for (LLResultTypes.FiducialResult tag : detections) {
+                if (ids.length() > 0) ids.append(",");
+                ids.append(tag.getFiducialId());
+            }
+            rawTagIds = ids.toString();
+        }
+
+        if (!result.isValid()) {
+            visionStatus = "RESULT INVALID";
+            return;
+        }
+        // Don't re-use a frame indefinitely if Limelight stops updating.
+        long staleMs = result.getStaleness();
+        if (staleMs < 0 || staleMs > MAX_STALENESS_MS) {
+            visionStatus = "STALE FRAME";
+            return;
+        }
+        if (resultPipelineSlot != getSelectedPipelineSlot()) {
+            visionStatus = "WRONG PIPELINE";
+            return;
+        }
+        pipelineTxDegrees = result.getTx();
+        if (detections == null || detections.isEmpty()) {
+            visionStatus = "NO TAGS FROM PIPELINE";
+            return;
+        }
 
         java.util.ArrayList<Candidate> candidates = new java.util.ArrayList<>();
         // Sum visible tag area per CELL cluster. Never blend different CELLS:
         // the HIVE can tip, changing the pose of the two different cells.
         double[] groupScores = new double[4];
+        StringBuilder acceptedIds = new StringBuilder();
 
         for (LLResultTypes.FiducialResult tag : detections) {
             int id = tag.getFiducialId();
-            if (!validAllianceTag(id, profile.red)) continue;
+            if (!validAllianceTag(id, !blueAlliance)) continue;
             if (targetTagId != -1 && targetTagId != id) continue;
             int base = clusterBase(id);
             if (preferredClusterBase != -1 && base != preferredClusterBase) continue;
@@ -393,7 +522,9 @@ public class Vision {
             if (!Double.isFinite(poseError[0]) ||
                     poseError[0] > MAX_POSE_ERROR_METERS) continue;
 
-            double[] poi = poiInSeenTagSpace(profile, id);
+            validateMountAgainstLimelight(tag, tagInCamera);
+
+            double[] poi = poiInSeenTagSpace(id);
             double[] offsetInCamera = multiply(rotation, poi);
             double[] aim = {
                     t.x + offsetInCamera[0],
@@ -404,13 +535,65 @@ public class Vision {
                     !Double.isFinite(aim[1]) ||
                     !Double.isFinite(aim[2]) || aim[2] <= 0.05) continue;
 
+            // Get tag center from Limelight IN ROBOT SPACE. This already
+            // includes the configured pitch and yaw; do NOT rotate the whole
+            // camera-to-tag range a second time.
+            double[] robotTag = null;
+            double[] robotPoi = null;
+            Pose3D robotSpace = tag.getTargetPoseRobotSpace();
+            if (robotSpace != null && robotSpace.getPosition() != null) {
+                Position rp = robotSpace.getPosition().toUnit(DistanceUnit.METER);
+                if (Double.isFinite(rp.x) && Double.isFinite(rp.y)
+                        && Double.isFinite(rp.z)) {
+                    robotTag = new double[]{rp.x, rp.y, rp.z};
+
+                    // Only transform the SMALL offset from the tag center to
+                    // the POI. The older implementation transformed the entire
+                    // range with a guessed pitch sign, leading to backwards
+                    // ground-distance trends.
+                    double plusError = distance(cameraToRobot(tagInCamera, +1), robotTag);
+                    double minusError = distance(cameraToRobot(tagInCamera, -1), robotTag);
+                    double bestMountError = Math.min(plusError, minusError);
+                    double localSign = plusError < minusError ? +1 : -1;
+
+                    if (!Double.isFinite(mountPoseErrorMeters)
+                            || bestMountError < mountPoseErrorMeters) {
+                        mountPoseErrorMeters = bestMountError;
+                    }
+
+                    // A mismatch means our camera axis convention cannot yet
+                    // be trusted for POI offset conversion. Use tag-center
+                    // ground distance instead of inventing a POI distance.
+                    if (bestMountError < 0.25) {
+                        pitchSign = localSign;
+                        double[] cameraOffset = {
+                                aim[0] - tagInCamera[0],
+                                aim[1] - tagInCamera[1],
+                                aim[2] - tagInCamera[2]
+                        };
+                        double[] robotOffset = cameraVectorToRobot(cameraOffset, localSign);
+                        robotPoi = new double[]{
+                                robotTag[0] + robotOffset[0],
+                                robotTag[1] + robotOffset[1],
+                                robotTag[2] + robotOffset[2]
+                        };
+                    }
+                }
+            }
+
             double area = Math.max(0.0001, tag.getTargetArea());
             candidates.add(new Candidate(id, base, area, poseError[0], aim,
-                    Math.hypot(c.x, c.z)));
+                    Math.hypot(c.x, c.z), robotTag, robotPoi));
+            if (acceptedIds.length() > 0) acceptedIds.append(",");
+            acceptedIds.append(id);
             groupScores[(base - 30) / 4] += area;
         }
 
-        if (candidates.isEmpty()) return;
+        acceptedTagIds = acceptedIds.length() > 0 ? acceptedIds.toString() : "none";
+        if (candidates.isEmpty()) {
+            visionStatus = "ALL TAGS FILTERED OR POSE REJECTED";
+            return;
+        }
 
         int winningBase = -1;
         double bestScore = 0.0;
@@ -434,6 +617,8 @@ public class Vision {
         lastChosenClusterBase = winningBase;
 
         double totalWeight = 0, x = 0, y = 0, z = 0;
+        double robotTagX = 0, robotTagY = 0, robotTagWeight = 0;
+        double robotPoiX = 0, robotPoiY = 0, robotPoiWeight = 0;
         double err = 0, tagDistance = 0;
         Candidate strongest = null;
         for (Candidate c : candidates) {
@@ -445,6 +630,16 @@ public class Vision {
             z += c.aimCamera[2] * w;
             err += c.error * w;
             tagDistance += c.tagCenterRange * w;
+            if (c.robotTagCenter != null) {
+                robotTagX += c.robotTagCenter[0] * w;
+                robotTagY += c.robotTagCenter[1] * w;
+                robotTagWeight += w;
+            }
+            if (c.robotPoi != null) {
+                robotPoiX += c.robotPoi[0] * w;
+                robotPoiY += c.robotPoi[1] * w;
+                robotPoiWeight += w;
+            }
             usedTagCount++;
             if (strongest == null || c.area > strongest.area) strongest = c;
         }
@@ -456,13 +651,46 @@ public class Vision {
 
         detectedTagId = strongest.tagId;
         selectedClusterBase = winningBase;
-        activeRightOffsetMeters = rightOffsetForCluster(profile, winningBase);
+        activeRightOffsetMeters = poiRightMeters;
         txDegrees = Math.toDegrees(Math.atan2(x, z)); // + = right
         threeDDistanceMeters = Math.sqrt(x*x + y*y + z*z);
-        // Camera-centric X/Z distance, not necessarily field-horizontal
-        // if the Limelight is mounted at an upward/downward angle.
-        distanceMeters = Math.hypot(x, z);
+        // Old camera-relative distance is retained only as a diagnostic.
+        cameraXZDistanceMeters = Math.hypot(x, z);
+
+        // TRUST Limelight's tag-center pose in robot space for the large
+        // absolute displacement. Only the short POI offset needs manual
+        // rotation. This avoids the earlier non-monotonic distance result.
+        if (robotTagWeight > 0) {
+            tagCenterGroundDistanceMeters = Math.hypot(
+                    robotTagX / robotTagWeight,
+                    robotTagY / robotTagWeight);
+        }
+        // Do NOT use getTargetPoseRobotSpace() for the ground distance here:
+        // the two field tests showed its X/Y norm stayed about 1.03m while
+        // the actual camera-to-POI 3D range changed by 0.287m.
+        // The 3D range itself is independent of camera pitch and yaw.
+        // Remove the vertical component using the measured camera/POI heights.
+        double height = cameraToPoiHeightMeters;
+        if (Double.isFinite(height) && height >= 0
+                && Double.isFinite(threeDDistanceMeters)
+                && threeDDistanceMeters >= height) {
+            distanceMeters = Math.sqrt(Math.max(0.0,
+                    threeDDistanceMeters * threeDDistanceMeters
+                    - height * height));
+            distanceMethod = "HEIGHT_CALIBRATED_3D";
+        } else {
+            distanceMeters = Double.NaN;
+            distanceMethod = "HEIGHT_EXCEEDS_RANGE";
+        }
         tagCenterDistanceMeters = tagDistance / totalWeight;
         poseConsistencyErrorMeters = err / totalWeight;
+        visionStatus = "TRACKING CELL " + winningBase;
+
+        frameTimestamp = result.getTimestamp();
+        // SDK capture/targeting latency is milliseconds. Staleness is the
+        // approximate Control Hub receive-to-read delay in milliseconds.
+        frameAgeMs = Math.max(0, result.getCaptureLatency())
+                + Math.max(0, result.getTargetingLatency())
+                + staleMs;
     }
 }
