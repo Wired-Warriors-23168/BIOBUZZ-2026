@@ -1,7 +1,9 @@
 package org.firstinspires.ftc.teamcode.Subsystems;
 
+import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.Servo;
+import org.firstinspires.ftc.teamcode.Subsystems.Shooter;
 
 public class FlowerMechanism {
 
@@ -9,7 +11,8 @@ public class FlowerMechanism {
         private Servo flowerRight;
         double flowerPosMin = 0;
         double flowerPosMax = 1;
-        double flowerDownPos = 0.4;
+        double flowerDownPos = 0.32;
+
 
         public FlowerMechanism(HardwareMap hwMap) {
             flowerLeft = hwMap.get(Servo.class, "leftFlower");
@@ -30,9 +33,10 @@ public class FlowerMechanism {
 
             }
         }
+
         public void setFlowerPosUp() {
-            flowerRight.setPosition(.075);
-            flowerLeft.setPosition(.075);
+            flowerRight.setPosition(.0325);
+            flowerLeft.setPosition(.0325);
         }
         public void setFlowerPosDown() {
             flowerRight.setPosition(flowerDownPos);
@@ -41,4 +45,5 @@ public class FlowerMechanism {
         public double getFlowerPos() {
             return flowerLeft.getPosition();
         }
+
     }

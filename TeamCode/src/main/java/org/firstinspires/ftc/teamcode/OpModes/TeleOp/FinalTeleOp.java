@@ -15,6 +15,7 @@ import org.firstinspires.ftc.teamcode.Subsystems.FlowerMechanism;
 import org.firstinspires.ftc.teamcode.Subsystems.Shooter;
 import org.firstinspires.ftc.teamcode.Subsystems.Vision;
 import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
+import org.firstinspires.ftc.teamcode.Subsystems.LEDs;
 
 @TeleOp(name = "FinalTeleOp", group = "Linear OpMode")
 public class FinalTeleOp extends LinearOpMode {
@@ -48,6 +49,7 @@ public class FinalTeleOp extends LinearOpMode {
         Hood hood = new Hood(hardwareMap, isRamen);
         Ramp ramp = new Ramp(hardwareMap, isRamen);
         Vision vision = new Vision(hardwareMap);
+        LEDs leds = new LEDs(hardwareMap, vision);
         vision.selectAlliance(isBlue);
         FlowerMechanism flower = new FlowerMechanism(hardwareMap, isRamen);
 
@@ -67,12 +69,13 @@ public class FinalTeleOp extends LinearOpMode {
 
         try {
             while (opModeIsActive()) {
+
                 // Maintain a fast yaw history for delayed vision measurements.
                 drive.sampleYaw();
                 localizer.update();
 
                 vision.update();
-
+                leds.update();
                 // Both bumpers now aim at exactly the same POI.
                 // Always have exactly ONE command path writing wheel velocities.
                 boolean aiming = gamepad1.left_bumper;
@@ -103,6 +106,7 @@ public class FinalTeleOp extends LinearOpMode {
                 if (gamepad1.xWasPressed()) {
                     drive.resetYaw();
                 }
+
                 if (gamepad1.y) ramp.setRampPosUp();
                 if (gamepad1.a) ramp.setRampPosDown();
                 if (gamepad1.b) ramp.setRampZero();
@@ -137,8 +141,10 @@ public class FinalTeleOp extends LinearOpMode {
                     flywheel.shootNectar();
                     hood.nectarPos();
                 }
-                if (gamepad1.dpadUpWasPressed()) ramp.upPos();
-                if (gamepad1.dpadDownWasPressed()) ramp.downPos();
+                if (gamepad1.dpadUpWasPressed())
+                    flywheel.updateFlywheelSpeedUp();
+                if (gamepad1.dpadDownWasPressed())
+                    flywheel.updateFlywheelSpeedDown();
 
 
                 telemetry.addData("Aim source", drive.getAimSource());
@@ -159,6 +165,9 @@ public class FinalTeleOp extends LinearOpMode {
                 telemetry.addData("Hood pos", "%.2f", hood.getHoodPos());
                 telemetry.addData("Target hood", "%.2f", hood.nectarPos);
                 telemetry.addData("Feeder speed", feeder.getFeederSpeed());
+                telemetry.addData("Aim Aligned", leds.isAligned());
+                telemetry.addData("Aim Error", vision.getTx());
+                telemetry.addData("Target Detected", vision.hasTarget());
                 telemetry.update();
             }
         } finally {

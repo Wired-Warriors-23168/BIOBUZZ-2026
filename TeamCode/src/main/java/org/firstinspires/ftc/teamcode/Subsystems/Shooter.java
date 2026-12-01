@@ -17,6 +17,7 @@ public class Shooter {
     double nectarSpeed = 0;
     double pollenSpeed = 0;
     double idleSpeed = 0;
+    double flowerSpeed = 0;
 
     InterpLUT speedMap = new InterpLUT();
 
@@ -35,10 +36,12 @@ public class Shooter {
             flywheel.setDirection(DcMotorEx.Direction.REVERSE);
             nectarSpeed = 1260;
             pollenSpeed = 1060;
+            flowerSpeed = 880;
         } else {
             flywheel.setDirection(DcMotorEx.Direction.REVERSE);
             nectarSpeed = 1400;
             pollenSpeed = 1120;
+            flowerSpeed = 880;
         }
 
         flywheel.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
@@ -60,6 +63,7 @@ public class Shooter {
     public void shootPollen() {
         flywheel.setVelocity(pollenSpeed);
     }
+    public void flowerShoot() { flywheel.setVelocity(flowerSpeed);}
     public void shoot() {
         flywheel.setVelocity(nectarSpeed);
     }
