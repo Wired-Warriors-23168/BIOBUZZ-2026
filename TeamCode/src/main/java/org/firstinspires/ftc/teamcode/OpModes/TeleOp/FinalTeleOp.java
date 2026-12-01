@@ -76,6 +76,12 @@ public class FinalTeleOp extends LinearOpMode {
 
                 vision.update();
                 leds.update();
+
+                double groundDistance = vision.getDistanceMeters();
+                boolean validDistance = vision.hasTarget() && Double.isFinite(groundDistance);
+                double distance = validDistance ? groundDistance : 1.0;
+                flywheel.shotmapSpeed(distance);
+                hood.shotmapHood(distance);
                 // Both bumpers now aim at exactly the same POI.
                 // Always have exactly ONE command path writing wheel velocities.
                 boolean aiming = gamepad1.left_bumper;

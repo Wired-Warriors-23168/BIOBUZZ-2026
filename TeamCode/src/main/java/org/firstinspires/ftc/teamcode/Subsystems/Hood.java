@@ -31,10 +31,13 @@ public class Hood {
             downPos = 0.30;
             pollenPos = downPos + 0.48;
             nectarPos = downPos + 0.16;
+
+            hoodMap.add(0.9, 0);
+            hoodMap.add(1.0, 0.1);
+            hoodMap.add(1.4, 0.33);
+            hoodMap.add(1.7, 0.48);
         }
-        hoodMap.add(0.6, downPos);
-        hoodMap.add(1.0, downPos);
-        hoodMap.add(1.4, downPos);
+        hoodMap.createLUT();
     }
     public void nectarPos() {
         hood.setPosition(nectarPos);
@@ -60,7 +63,7 @@ public class Hood {
     }
 
     public void shotmapHood(double dist) {
-        hood.setPosition(hoodMap.get(dist));
+        hood.setPosition(downPos + hoodMap.get(dist));
     }
     public double getHoodPos() {
         return hood.getPosition();

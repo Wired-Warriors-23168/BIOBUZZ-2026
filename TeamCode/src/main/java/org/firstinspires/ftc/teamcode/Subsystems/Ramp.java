@@ -25,10 +25,10 @@ public class Ramp {
         rampLeft.setDirection(Servo.Direction.REVERSE);
 
         if (isRamen) {
-            rampUpPos = 0;
+            rampUpPos = 0.04;
             rampDownPos = 0.265;
         } else {
-            rampUpPos = 0;
+            rampUpPos = 0.04;
             rampDownPos = 0.265;
         }
     }

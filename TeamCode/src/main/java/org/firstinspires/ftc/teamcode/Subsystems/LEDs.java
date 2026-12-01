@@ -12,7 +12,7 @@ public class LEDs {
 
     private final Vision vision;
 
-    public static double ALIGNMENT_TOLERANCE = 2.5;
+    public static double ALIGNMENT_TOLERANCE = 3.5;
 
     public static double GREEN = 0.500;
     public static double ORANGE = 0.333;

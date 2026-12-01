@@ -23,13 +23,6 @@ public class Shooter {
 
     public Shooter(HardwareMap hwMap, boolean isRamen) {
 
-        speedMap.add(0.6, 1060);
-        speedMap.add(1.0, 1060);
-        speedMap.add(1.4, 1060);
-
-
-
-
         flywheel = hwMap.get(DcMotorEx.class, "flywheel");
 
         if (isRamen) {
@@ -37,12 +30,22 @@ public class Shooter {
             nectarSpeed = 1260;
             pollenSpeed = 1060;
             flowerSpeed = 880;
+
+            speedMap.add(0.6, 1060);
+            speedMap.add(1.0, 1060);
+            speedMap.add(1.4, 1060);
         } else {
             flywheel.setDirection(DcMotorEx.Direction.REVERSE);
             nectarSpeed = 1400;
             pollenSpeed = 1120;
             flowerSpeed = 880;
+
+            speedMap.add(0.9, 1020);
+            speedMap.add(1.0, 1000);
+            speedMap.add(1.4, 1100);
+            speedMap.add(1.7, 1100);
         }
+        speedMap.createLUT();
 
         flywheel.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         flywheel.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
