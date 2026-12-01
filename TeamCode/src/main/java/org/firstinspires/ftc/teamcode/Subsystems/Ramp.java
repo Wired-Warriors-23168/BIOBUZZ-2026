@@ -7,7 +7,7 @@ import com.qualcomm.robotcore.hardware.Servo;
 public class Ramp {
     private Servo rampLeft;
     private Servo rampRight;
-    double rampUpPos = 0.04;
+    double rampUpPos = 0.10;
     double rampDownPos = 0.28;
     public double testPos = 0;
 

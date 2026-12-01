@@ -19,8 +19,8 @@ import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
 @TeleOp(name = "FinalTeleOp", group = "Linear OpMode")
 public class FinalTeleOp extends LinearOpMode {
 
-    private final boolean isRamen = true;
-    private static final boolean isBlue = true;
+    private final boolean isRamen = false;
+    private static final boolean isBlue = false      ;
 
 
     // Pedro field coordinates are in inches; heading is in degrees.
@@ -75,7 +75,7 @@ public class FinalTeleOp extends LinearOpMode {
 
                 // Both bumpers now aim at exactly the same POI.
                 // Always have exactly ONE command path writing wheel velocities.
-                boolean aiming = gamepad1.left_bumper || gamepad1.right_bumper;
+                boolean aiming = gamepad1.left_bumper;
                 if (aiming && !wasAiming) drive.resetAutoAim();
                 if (aiming) {
                     // Use OTOS pose until a valid AprilTag is acquired.
@@ -91,7 +91,12 @@ public class FinalTeleOp extends LinearOpMode {
                     double forward = leftY > 0 ? -leftY * leftY : leftY * leftY;
                     double right = leftX > 0 ? leftX * leftX : -leftX * leftX;
                     double rotate = rightX > 0 ? rightX * rightX : -rightX * rightX;
-                    drive.driveFieldCentric(forward, right, rotate);
+                    if (gamepad1.right_bumper) {
+                        drive.driveFieldCentric(forward / 2.0, right / 2.0, rotate / 2.0);
+                    } else {
+                        drive.driveFieldCentric(forward, right, rotate);
+                    }
+
                 }
                 wasAiming = aiming;
 
