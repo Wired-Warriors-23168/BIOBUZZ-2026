@@ -20,8 +20,8 @@ import org.firstinspires.ftc.teamcode.Subsystems.LEDs;
 @TeleOp(name = "FinalTeleOp", group = "Linear OpMode")
 public class FinalTeleOp extends LinearOpMode {
 
-    private final boolean isRamen = false;
-    private static final boolean isBlue = false      ;
+    private final boolean isRamen = true;
+    private static final boolean isBlue = true;
 
 
     // Pedro field coordinates are in inches; heading is in degrees.

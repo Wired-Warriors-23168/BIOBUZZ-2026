@@ -27,10 +27,10 @@ public class SimpleShooterDashboard extends LinearOpMode {
     // FTC Dashboard live settings. Velocity is in encoder ticks per second.
     private volatile double flywheelTPS = 0.0;
     private volatile double hoodPosition = 0.5;
-    private  volatile double hoodDownPos = 0.30;
+    private  volatile double hoodDownPos = 0.22;
 
-    private boolean isRamen = false;
-    private volatile boolean blueAlliance = false;
+    private boolean isRamen = true;
+    private volatile boolean blueAlliance = true;
 
     @Override
     public void runOpMode() {

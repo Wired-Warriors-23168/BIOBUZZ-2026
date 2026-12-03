@@ -5,10 +5,10 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
 import org.firstinspires.ftc.teamcode.Subsystems.Hood;
 
-@TeleOp(name="Hood Zeroer", group="Linear OpMode")
+@TeleOp(name="Hood Zero", group="Linear OpMode")
 public class HoodZero extends LinearOpMode {
 
-    boolean isRamen = true;
+    boolean isRamen = false;
     @Override
     public void runOpMode() {
 
@@ -31,6 +31,7 @@ public class HoodZero extends LinearOpMode {
             }
 
             telemetry.addData("hood Pos", hood.getHoodPos());
+            telemetry.update();
         }
     }
 }

@@ -42,7 +42,7 @@ public class Intake {
         //        flywheel.setVelocityPIDFCoefficients(0.002, 0, 0, 0.2);
 
         if (isRamen) {
-            intake.setDirection(DcMotorEx.Direction.REVERSE);
+            intake.setDirection(DcMotorEx.Direction.FORWARD);
             intake.setVelocityPIDFCoefficients(100, 0, 0, 45);
         } else {
             intake.setDirection(DcMotorEx.Direction.REVERSE);

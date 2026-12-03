@@ -31,19 +31,20 @@ public class Shooter {
             pollenSpeed = 1060;
             flowerSpeed = 880;
 
-            speedMap.add(0.6, 1060);
-            speedMap.add(1.0, 1060);
-            speedMap.add(1.4, 1060);
+            speedMap.add(0.2, 1000);
+            speedMap.add(0.5, 1000);
+            speedMap.add(0.9, 1020);
+            speedMap.add(1.3, 1060);
         } else {
             flywheel.setDirection(DcMotorEx.Direction.REVERSE);
             nectarSpeed = 1400;
             pollenSpeed = 1120;
             flowerSpeed = 880;
 
-            speedMap.add(0.9, 1020);
-            speedMap.add(1.0, 1000);
-            speedMap.add(1.4, 1100);
-            speedMap.add(1.7, 1100);
+            speedMap.add(0.2, 1020);
+            speedMap.add(0.5, 1040);
+            speedMap.add(0.9, 1080);
+            speedMap.add(1.3, 1140);
         }
         speedMap.createLUT();
 
