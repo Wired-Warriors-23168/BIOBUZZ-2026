@@ -20,7 +20,7 @@ import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
 @TeleOp(name = "TeleOpRed", group = "Linear OpMode")
 public class TeleopRed extends LinearOpMode {
 
-    private final boolean isRamen = false;
+    private final boolean isRamen = true;
     private static final boolean isBlue = false;
 
 

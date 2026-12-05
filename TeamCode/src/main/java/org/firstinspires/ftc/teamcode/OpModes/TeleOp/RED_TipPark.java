@@ -171,7 +171,7 @@ public Command autoRoutine() {
 public void runOpMode() {
     Scheduler.reset();
 
-    boolean isRamen = false;
+    boolean isRamen = true;
     boolean isBlue = false;
 
     follower = Constants.createFollower(hardwareMap);

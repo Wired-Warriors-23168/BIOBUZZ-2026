@@ -20,7 +20,7 @@ import org.firstinspires.ftc.teamcode.Subsystems.LEDs;
 @TeleOp(name = "TeleopBlue", group = "Linear OpMode")
 public class TeleopBlue extends LinearOpMode {
 
-    private final boolean isRamen = false;
+    private final boolean isRamen = true;
     private static final boolean isBlue = true;
 
 
