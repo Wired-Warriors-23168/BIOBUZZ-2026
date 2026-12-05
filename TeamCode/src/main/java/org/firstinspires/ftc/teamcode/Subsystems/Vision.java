@@ -52,7 +52,7 @@ public class Vision {
     // from red tag 33/37 to red tag 30/34. Recheck aiming physically.
     private static volatile double poiForwardMeters = -0.18;
     private static volatile double poiRightMeters = 0.165;
-    private static volatile double poiUpMeters = -0.16;
+    private static volatile double poiUpMeters = 0.06;
 
     // Measure the vertical separation from the camera lens to the actual
     // POI on the hive with a ruler. 1.03 m is a PROVISIONAL value inferred

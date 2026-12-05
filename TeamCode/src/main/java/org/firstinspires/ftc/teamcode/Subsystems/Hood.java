@@ -37,9 +37,9 @@ public class Hood {
             pollenPos = downPos + 0.48;
             nectarPos = downPos + 0.16;
 
-            hoodMap.add(0.2, 0);
+            hoodMap.add(0.2, 0.1);
             hoodMap.add(0.5, 0.14);
-            hoodMap.add(0.9, 0.12);
+            hoodMap.add(0.9, 0.16);
             hoodMap.add(1.3, 0.12);
         }
         hoodMap.createLUT();

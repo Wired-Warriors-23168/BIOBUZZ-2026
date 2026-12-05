@@ -11,7 +11,7 @@ public class FlowerMechanism {
         private Servo flowerRight;
         double flowerPosMin = 0;
         double flowerPosMax = 1;
-        double flowerDownPos = 0.32;
+        double flowerDownPos = 0.31;
 
 
         public FlowerMechanism(HardwareMap hwMap) {

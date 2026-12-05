@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode.OpModes.TeleOp;
 
 import com.pedropathing.math.Pose;
 import com.pedropathing.revhub.localizers.OTOSLocalizer;
+import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.seattlesolvers.solverslib.gamepad.SlewRateLimiter;
@@ -67,6 +68,7 @@ public class FinalTeleOp extends LinearOpMode {
 
         ramp.setRampPosUp();
 
+        boolean isFlowerUp = false;
         try {
             while (opModeIsActive()) {
 
@@ -81,7 +83,12 @@ public class FinalTeleOp extends LinearOpMode {
                 boolean validDistance = vision.hasTarget() && Double.isFinite(groundDistance);
                 double distance = validDistance ? groundDistance : 1.0;
                 flywheel.shotmapSpeed(distance);
-                hood.shotmapHood(distance);
+
+                if (isFlowerUp) {
+                    hood.pollenPos();
+                } else {
+                    hood.shotmapHood(distance);
+                }
                 // Both bumpers now aim at exactly the same POI.
                 // Always have exactly ONE command path writing wheel velocities.
                 boolean aiming = gamepad1.left_bumper;
@@ -101,7 +108,7 @@ public class FinalTeleOp extends LinearOpMode {
                     double right = leftX > 0 ? leftX * leftX : -leftX * leftX;
                     double rotate = rightX > 0 ? rightX * rightX : -rightX * rightX;
                     if (gamepad1.right_bumper) {
-                        drive.driveFieldCentric(forward / 2.0, right / 2.0, rotate / 2.0);
+                        drive.driveFieldCentric(forward / 2.0, right / 2.0, rotate / 4.0);
                     } else {
                         drive.driveFieldCentric(forward, right, rotate);
                     }
@@ -109,16 +116,28 @@ public class FinalTeleOp extends LinearOpMode {
                 }
                 wasAiming = aiming;
 
-                if (gamepad1.xWasPressed()) {
+                if (gamepad1.backWasPressed()) {
                     drive.resetYaw();
                 }
 
                 if (gamepad1.y) ramp.setRampPosUp();
                 if (gamepad1.a) ramp.setRampPosDown();
-                if (gamepad1.b) ramp.setRampZero();
+                if (gamepad1.bWasPressed()) {
+                    ramp.setRampZero();
+                }
+                if (gamepad1.bWasReleased()){
+                    ramp.setRampPosUp();
+                }
 
-                if (gamepad2.dpad_down) flower.setFlowerPosUp();
-                if (gamepad2.dpad_up) flower.setFlowerPosDown();
+
+                if (gamepad2.dpad_down) {
+                    flower.setFlowerPosUp();
+                    isFlowerUp = false;
+                }
+                if (gamepad2.dpad_up) {
+                    flower.setFlowerPosDown();
+                    isFlowerUp = true;
+                }
 
                 if (gamepad2.left_trigger > 0.1) {
                     feeder.on();
