@@ -1,30 +1,34 @@
 package org.firstinspires.ftc.teamcode.OpModes.TeleOp;
 
-import com.pedropathing.api.Paths;
-
-import com.pedropathing.api.PoseFactory;
-import com.pedropathing.follower.Follower;
-import com.pedropathing.math.Pose;
-import com.pedropathing.paths.Path;
-import static com.pedropathing.ivy.commands.Commands.*;
-import com.pedropathing.ivy.Command;
-import com.pedropathing.ivy.Scheduler;
 import static com.pedropathing.ivy.Scheduler.schedule;
+import static com.pedropathing.ivy.commands.Commands.conditional;
+import static com.pedropathing.ivy.commands.Commands.instant;
+import static com.pedropathing.ivy.commands.Commands.waitMs;
 import static com.pedropathing.ivy.groups.Groups.race;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 import static com.pedropathing.ivy.pedro.PedroCommands.follow;
+
+import com.pedropathing.api.Paths;
+import com.pedropathing.api.PoseFactory;
+import com.pedropathing.follower.Follower;
+import com.pedropathing.ivy.Command;
+import com.pedropathing.ivy.Scheduler;
+import com.pedropathing.math.Pose;
+import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
-import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
-import org.firstinspires.ftc.teamcode.Subsystems.Hood;
-import org.firstinspires.ftc.teamcode.Subsystems.Shooter;
+
 import org.firstinspires.ftc.teamcode.Subsystems.Feeder;
+import org.firstinspires.ftc.teamcode.Subsystems.Hood;
 import org.firstinspires.ftc.teamcode.Subsystems.Intake;
 import org.firstinspires.ftc.teamcode.Subsystems.LEDs;
 import org.firstinspires.ftc.teamcode.Subsystems.Ramp;
+import org.firstinspires.ftc.teamcode.Subsystems.Shooter;
 import org.firstinspires.ftc.teamcode.Subsystems.Vision;
-@Autonomous(name = "TipPauseTip", group = "Linear OpMode")
-    public class TipPauseTip extends LinearOpMode{
+import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
+
+@Autonomous(name = "RED_TipPark", group = "Linear OpMode", preselectTeleOp = "TeleopRed")
+    public class RED_TipPark extends LinearOpMode{
     private Follower follower;
 
 
@@ -167,8 +171,8 @@ public Command autoRoutine() {
 public void runOpMode() {
     Scheduler.reset();
 
-    boolean isRamen = true;
-    boolean isBlue = true;
+    boolean isRamen = false;
+    boolean isBlue = false;
 
     follower = Constants.createFollower(hardwareMap);
     follower.setPose(start);

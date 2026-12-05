@@ -2,27 +2,26 @@ package org.firstinspires.ftc.teamcode.OpModes.TeleOp;
 
 import com.pedropathing.math.Pose;
 import com.pedropathing.revhub.localizers.OTOSLocalizer;
-import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.seattlesolvers.solverslib.gamepad.SlewRateLimiter;
 
 import org.firstinspires.ftc.teamcode.Subsystems.Feeder;
 import org.firstinspires.ftc.teamcode.Subsystems.FieldCentricDrive;
+import org.firstinspires.ftc.teamcode.Subsystems.FlowerMechanism;
 import org.firstinspires.ftc.teamcode.Subsystems.Hood;
 import org.firstinspires.ftc.teamcode.Subsystems.Intake;
+import org.firstinspires.ftc.teamcode.Subsystems.LEDs;
 import org.firstinspires.ftc.teamcode.Subsystems.Ramp;
-import org.firstinspires.ftc.teamcode.Subsystems.FlowerMechanism;
 import org.firstinspires.ftc.teamcode.Subsystems.Shooter;
 import org.firstinspires.ftc.teamcode.Subsystems.Vision;
 import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
-import org.firstinspires.ftc.teamcode.Subsystems.LEDs;
 
-@TeleOp(name = "FinalTeleOp", group = "Linear OpMode")
-public class FinalTeleOp extends LinearOpMode {
+@TeleOp(name = "TeleOpRed", group = "Linear OpMode")
+public class TeleopRed extends LinearOpMode {
 
-    private final boolean isRamen = true;
-    private static final boolean isBlue = true;
+    private final boolean isRamen = false;
+    private static final boolean isBlue = false;
 
 
     // Pedro field coordinates are in inches; heading is in degrees.
